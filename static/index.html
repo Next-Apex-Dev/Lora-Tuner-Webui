@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>模型训练平台</title>
+<link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">◈</span>
+    <div>
+      <h1>模型训练平台</h1>
+      <p class="sub">填路径 → 立即开训 · GPU 优先 · 内存自守护 · 随时可停</p>
+    </div>
+  </div>
+  <div class="pills" id="systemPills">
+    <span class="pill pill-muted">检测中…</span>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- ---------------- 配置 ---------------- -->
+  <section class="card config">
+    <h2><span class="idx">01</span>训练配置</h2>
+
+    <label class="field">
+      <span class="label">模型权重文件夹路径 <em>*</em></span>
+      <input id="modelDir" type="text" placeholder="/path/to/your/model/weights" spellcheck="false" />
+      <small class="hint" id="modelHint">支持 HuggingFace 模型目录、平台内置小模型权重目录，或留空由平台初始化</small>
+    </label>
+
+    <label class="field">
+      <span class="label">数据集路径 <em>*</em></span>
+      <input id="datasetPath" type="text" placeholder="/path/to/dataset (jsonl / json / csv / txt / 目录)" spellcheck="false" />
+      <small class="hint" id="datasetHint">自动识别 JSON / JSONL / CSV / TXT / 目录结构</small>
+    </label>
+
+    <div class="grid-2">
+      <label class="field">
+        <span class="label">训练步数 (STP) <em>*</em></span>
+        <input id="steps" type="number" min="1" step="1" value="1000" />
+      </label>
+      <label class="field">
+        <span class="label">每 N 步保存一次 <em>*</em></span>
+        <input id="saveEvery" type="number" min="1" step="1" value="50" />
+      </label>
+      <label class="field">
+        <span class="label">批大小</span>
+        <input id="batchSize" type="number" min="1" step="1" value="8" />
+      </label>
+      <label class="field">
+        <span class="label">学习率</span>
+        <input id="lr" type="text" value="0.002" />
+      </label>
+      <label class="field">
+        <span class="label">训练设备</span>
+        <select id="device">
+          <option value="auto">自动（有 GPU 用 GPU）</option>
+          <option value="cuda">强制 GPU</option>
+          <option value="cpu">强制 CPU</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="label">训练引擎</span>
+        <select id="engine">
+          <option value="auto">自动选择</option>
+          <option value="hf">HuggingFace 微调</option>
+          <option value="torch">内置小模型（PyTorch，可用 GPU）</option>
+          <option value="numpy">内置小模型（NumPy / CPU）</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="actions">
+      <button id="inspectBtn" class="btn ghost">快速检测</button>
+      <button id="startBtn" class="btn primary">开始训练</button>
+      <button id="stopBtn" class="btn danger" disabled>终止训练</button>
+    </div>
+    <div class="msg" id="formMsg"></div>
+  </section>
+
+  <!-- ---------------- 运行状态 ---------------- -->
+  <section class="card monitor">
+    <h2><span class="idx">02</span>运行状态</h2>
+
+    <div class="statusline">
+      <span class="status-badge" id="statusBadge">空闲</span>
+      <span class="stage" id="stage">等待开始训练</span>
+    </div>
+
+    <div class="progress">
+      <div class="bar"><div class="fill" id="progressFill" style="width:0%"></div></div>
+      <div class="progress-meta">
+        <span id="stepText">0 / 0 步</span>
+        <span id="etaText">ETA —</span>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><span class="k">Loss</span><span class="v" id="lossVal">—</span></div>
+      <div class="metric"><span class="k">最佳 Loss</span><span class="v" id="bestLoss">—</span></div>
+      <div class="metric"><span class="k">学习率</span><span class="v" id="lrVal">—</span></div>
+      <div class="metric"><span class="k">速度</span><span class="v" id="tpsVal">—</span></div>
+      <div class="metric"><span class="k">步耗时</span><span class="v" id="stepTime">—</span></div>
+      <div class="metric"><span class="k">设备 / 引擎</span><span class="v" id="engineVal">—</span></div>
+    </div>
+
+    <div class="gauges">
+      <div class="gauge">
+        <div class="gauge-head"><span>内存占用</span><b id="memPct">—</b></div>
+        <div class="gbar"><div class="gfill" id="memFill" style="width:0%"></div><div class="gmark" id="memMark" title="保护阈值"></div></div>
+        <div class="gauge-foot" id="memFoot">—</div>
+      </div>
+      <div class="gauge">
+        <div class="gauge-head"><span>GPU</span><b id="gpuVal">—</b></div>
+        <div class="gbar"><div class="gfill gpu" id="gpuFill" style="width:0%"></div></div>
+        <div class="gauge-foot" id="gpuFoot">未检测到 GPU</div>
+      </div>
+    </div>
+
+    <div class="flags">
+      <span class="flag" id="throttleFlag">限速：正常</span>
+      <span class="flag" id="oomFlag">OOM 保护：0 次</span>
+      <span class="flag" id="ckptFlag">检查点：0</span>
+    </div>
+
+    <div class="chart-wrap">
+      <div class="chart-head"><span>Loss 曲线</span><span id="lossNote"></span></div>
+      <canvas id="lossChart" width="720" height="180"></canvas>
+    </div>
+  </section>
+</main>
+
+<!-- ---------------- 日志 & 检查点 ---------------- -->
+<section class="card wide">
+  <h2><span class="idx">03</span>训练日志</h2>
+  <div class="log" id="logBox"><div class="log-line muted">暂无日志</div></div>
+</section>
+
+<section class="card wide">
+  <h2><span class="idx">04</span>检查点</h2>
+  <div class="ckpt-list" id="ckptList"><div class="log-line muted">暂无检查点</div></div>
+</section>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# 运行平台所需的最小依赖（HTTP 服务使用 Python 标准库，无需 Web 框架）
+numpy>=1.21
+psutil>=5.9
+
+# 可选：GPU 训练与 HuggingFace 大模型微调，按需安装
+# torch>=2.0
+# transformers>=4.30
